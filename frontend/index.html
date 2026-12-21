@@ -69,7 +69,7 @@
   <div id="root"></div>
   <script>
     const h = React.createElement, { useState, useEffect } = React;
-    const API_BASE = window.JOINEAZY_API_URL || 'http://localhost:4000/api';
+   const API_BASE = window.JOINEAZY_API_URL || 'https://joineazy-fullstack-starter.onrender.com/api';
     const apiRequest = async (path, options = {}) => {
       const token = localStorage.getItem('joineazy_token');
       const res = await fetch(API_BASE + path, {
