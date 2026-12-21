@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Joineazy</title>
+  <meta name="claude:search"
+    content="Joineazy is a demo student and professor workspace for managing course groups, assignments and submissions. Students join groups, open OneDrive links and confirm submissions. Professors create and publish assignments, assign groups and track completion. Includes dashboards, tables, modals and progress charts.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>tailwind.config = { theme: { extend: { colors: { navy: '#163A63', blue: '#3978B8', ink: '#172B4D', muted: '#718096', line: '#E5EAF1', bg: '#F5F8FC' } } } }</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+  <style>
+    :root {
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px)
+    }
+
+    html,
+    body {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: #F5F8FC;
+      color: #172B4D;
+      -webkit-font-smoothing: antialiased
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto;
+      height: env(safe-area-inset-top, 0px);
+      z-index: 10;
+      background: #fff
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid #E5EAF1;
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(22, 58, 99, .05), 0 6px 16px rgba(22, 58, 99, .05)
+    }
+
+    .lift {
+      transition: transform .2s ease, box-shadow .2s ease
+    }
+
+    .lift:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(22, 58, 99, .10)
+    }
+
+    .tbar {
+      position: sticky;
+      top: env(safe-area-inset-top, 0px)
+    }
+
+    :focus-visible {
+      outline: 2px solid #3978B8;
+      outline-offset: 2px
+    }
+  </style>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script>
+    const h = React.createElement, { useState, useEffect } = React;
+    const API_BASE = window.JOINEAZY_API_URL || 'http://localhost:4000/api';
+    const apiRequest = async (path, options = {}) => {
+      const token = localStorage.getItem('joineazy_token');
+      const res = await fetch(API_BASE + path, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(options.headers || {}) }
+      });
+      const data = await res.json().catch(() => ({ message: 'Unexpected server response' }));
+      if (!res.ok) throw new Error(data.message || 'Request failed');
+      return data;
+    };
+
+    const K = 'joineazy-demo-v2', DAY = 864e5, T0 = Date.now(), iso = n => new Date(T0 + n * DAY).toISOString();
+    const DEMO = { student: { email: 'student@joineazy.com', pw: 'Student123', id: '2024-0142' }, admin: { email: 'admin@joineazy.com', pw: 'Admin123', id: 'prof' } };
+    const PROF = 'Dr. Priya Raman', OD = 'https://onedrive.live.com/';
+    const seed = () => ({
+      session: null, rememberEmail: '', profs: [], professor: { name: PROF, email: 'admin@joineazy.com', dept: 'Computer Science' },
+      students: [
+        { id: '2024-0142', name: 'Alex Morgan', email: 'student@joineazy.com', dept: 'Computer Science' },
+        { id: '2024-0187', name: 'Priya Nair', email: 'priya.nair@joineazy.com', dept: 'Computer Science' },
+        { id: '2024-0215', name: 'Daniel Okafor', email: 'daniel.okafor@joineazy.com', dept: 'Data Science' },
+        { id: '2024-0233', name: 'Sofia Lindqvist', email: 'sofia.lindqvist@joineazy.com', dept: 'Information Systems' },
+        { id: '2024-0260', name: 'Marcus Chen', email: 'marcus.chen@joineazy.com', dept: 'Computer Science' },
+        { id: '2024-0271', name: 'Hannah Brooks', email: 'hannah.brooks@joineazy.com', dept: 'Data Science' }],
+      groups: [
+        { id: 'g1', name: 'Capstone Team Atlas', desc: 'Final-year capstone on campus logistics.', leader: '2024-0142', members: ['2024-0142', '2024-0187', '2024-0215'] },
+        { id: 'g2', name: 'Database Systems Lab', desc: 'Weekly lab group for the database module.', leader: '2024-0233', members: ['2024-0142', '2024-0233', '2024-0260'] },
+        { id: 'g3', name: 'Analytics Study Circle', desc: 'Peer review group for statistics coursework.', leader: '2024-0271', members: ['2024-0271', '2024-0215', '2024-0187', '2024-0260'] }],
+      assignments: [
+        { id: 'a1', title: 'Requirements Specification', desc: 'Functional and non-functional requirements for the logistics platform.', instr: 'Use the IEEE 830 structure. Include at least 10 use cases.', prof: PROF, url: OD, posted: iso(-6), due: iso(3), status: 'published', vis: 'groups', groups: ['g1'], students: [] },
+        { id: 'a2', title: 'ER Diagram and Schema', desc: 'Model the lab inventory database and normalise it to third normal form.', instr: 'Submit the diagram as PDF and the SQL DDL script.', prof: PROF, url: OD, posted: iso(-4), due: iso(7), status: 'published', vis: 'groups', groups: ['g2'], students: [] },
+        { id: 'a3', title: 'Statistical Analysis Report', desc: 'Run hypothesis tests on the survey dataset and interpret the results.', instr: 'Maximum 8 pages with a code appendix.', prof: PROF, url: OD, posted: iso(-10), due: iso(-2), status: 'published', vis: 'groups', groups: ['g1', 'g3'], students: [] },
+        { id: 'a4', title: 'Peer Review Reflection', desc: 'Reflect on the feedback your group received during the term.', instr: 'One page, individual submission.', prof: PROF, url: OD, posted: iso(-1), due: iso(12), status: 'published', vis: 'all', groups: [], students: [] },
+        { id: 'a5', title: 'Midterm Project Proposal', desc: 'Outline scope, timeline and team roles for the midterm project.', instr: '', prof: PROF, url: '', posted: iso(0), due: iso(20), status: 'draft', vis: 'all', groups: [], students: [] }],
+      subs: { 'a1|2024-0142': iso(-1), 'a1|2024-0187': iso(-1), 'a2|2024-0233': iso(-2), 'a2|2024-0260': iso(-1), 'a4|2024-0142': iso(-0.5) }
+    });
+    const load = () => { try { return { ...seed(), ...JSON.parse(localStorage.getItem(K) || 'null') } } catch (e) { return seed() } };
+
+    const pub = S => S.assignments.filter(a => a.status === 'published');
+    const tgt = (S, a) => a.vis === 'all' ? S.students.map(s => s.id) : a.vis === 'groups' ? [...new Set(S.groups.filter(g => a.groups.includes(g.id)).flatMap(g => g.members))] : a.students;
+    const isDone = (S, a, id) => !!S.subs[a.id + '|' + id];
+    const late = a => new Date(a.due) < new Date();
+    const stOf = (S, a, id) => isDone(S, a, id) ? 'Submitted' : late(a) ? 'Overdue' : 'Pending';
+    const pct = (n, t) => t ? Math.round(n / t * 100) : 0;
+    const nm = (S, id) => (S.students.find(s => s.id === id) || {}).name || 'Unknown';
+    const ini = n => n.split(' ').map(x => x[0]).slice(0, 2).join('');
+    const fd = s => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const ft = s => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const gProg = (S, g) => { let t = 0, n = 0; pub(S).forEach(a => { const tg = tgt(S, a); g.members.forEach(m => { if (tg.includes(m)) { t++; if (isDone(S, a, m)) n++ } }) }); return { t, n, p: pct(n, t) } };
+    const gActive = (S, g) => pub(S).filter(a => tgt(S, a).some(m => g.members.includes(m))).length;
+    const gNames = (S, a) => a.vis === 'groups' ? S.groups.filter(g => a.groups.includes(g.id)).map(g => g.name).join(', ') : a.vis === 'all' ? 'All students' : 'Selected students';
+    const NAV = {
+      student: [['overview', 'Overview', 'grid'], ['groups', 'My Groups', 'users'], ['assignments', 'All Assignments', 'file'], ['submissions', 'My Submissions', 'check']],
+      admin: [['overview', 'Dashboard', 'grid'], ['assignments', 'Manage Assignments', 'file'], ['groups', 'Student Groups', 'users'], ['tracking', 'Submission Tracking', 'check']]
+    };
+
+    const P = {
+      grid: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+      file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/>',
+      check: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+      out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+      search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+      plus: '<path d="M5 12h14M12 5v14"/>',
+      x: '<path d="M18 6 6 18M6 6l12 12"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+      trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+      eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+      off: '<path d="M9.9 5.2A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-2.2 3.2M6.6 6.6A18 18 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M1 1l22 22"/>',
+      menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+      ext: '<path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+      arrow: '<path d="M19 12H5M12 19l-7-7 7-7"/>'
+    };
+    const I = ({ n, c = 'h-4 w-4' }) => h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', className: c + ' shrink-0', dangerouslySetInnerHTML: { __html: P[n] } });
+
+    const BD = { Submitted: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', Pending: 'bg-amber-50 text-amber-700 ring-amber-600/20', Overdue: 'bg-red-50 text-red-700 ring-red-600/20', Draft: 'bg-slate-100 text-slate-600 ring-slate-500/20', Published: 'bg-blue-50 text-blue-700 ring-blue-600/20' };
+    const Badge = ({ s }) => h('span', { className: 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ' + BD[s] }, s);
+    const Bar = ({ v }) => h('div', { className: 'h-1.5 w-full overflow-hidden rounded-full bg-line' }, h('div', { className: 'h-full rounded-full bg-blue transition-all duration-500', style: { width: v + '%' } }));
+    const Av = ({ n }) => h('div', { className: 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-navy/10 text-xs font-semibold text-navy' }, ini(n));
+    const BTN = { p: 'bg-navy text-white shadow-sm hover:bg-navy/90', s: 'bg-white text-ink ring-1 ring-line hover:bg-bg', d: 'bg-red-600 text-white hover:bg-red-700' };
+    const Btn = ({ k = 'p', cls = '', ...p }) => h('button', { type: 'button', ...p, className: 'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition hover:-translate-y-px active:scale-[.98] disabled:pointer-events-none disabled:opacity-50 ' + BTN[k] + ' ' + cls });
+    const IconBtn = ({ i, l, onClick, danger }) => h('button', { onClick, title: l, 'aria-label': l, className: 'grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-bg ' + (danger ? 'hover:text-red-600' : 'hover:text-ink') }, h(I, { n: i }));
+    const inp = 'w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition focus:border-blue focus:ring-4 focus:ring-blue/15';
+    const Fld = ({ l, err, children }) => h('label', { className: 'block space-y-1.5' }, h('span', { className: 'block text-xs font-medium text-ink' }, l), children, err && h('span', { className: 'block text-xs text-red-600' }, err));
+    const Modal = ({ t, onClose, children, foot }) => h('div', { className: 'fixed inset-0 z-40 grid place-items-center bg-navy/40 p-4 backdrop-blur-sm', onMouseDown: e => e.target === e.currentTarget && onClose() },
+      h('div', { className: 'card max-h-[90vh] w-full max-w-lg overflow-y-auto p-6 shadow-xl' },
+        h('div', { className: 'mb-4 flex items-start justify-between gap-4' }, h('h3', { className: 'text-lg font-semibold' }, t), h('button', { onClick: onClose, 'aria-label': 'Close', className: 'rounded-md p-1 text-muted hover:bg-bg hover:text-ink' }, h(I, { n: 'x' }))),
+        children, foot && h('div', { className: 'mt-6 flex flex-wrap justify-end gap-2' }, foot)));
+    const Confirm = ({ t, msg, label, danger, onOk, onClose }) => h(Modal, { t, onClose, foot: [h(Btn, { key: 'c', k: 's', onClick: onClose }, 'Cancel'), h(Btn, { key: 'o', k: danger ? 'd' : 'p', onClick: onOk }, label)] }, h('p', { className: 'text-sm text-muted' }, msg));
+    const Empty = ({ t, s }) => h('div', { className: 'card grid place-items-center p-10 text-center' }, h('p', { className: 'font-medium' }, t), s && h('p', { className: 'mt-1 text-sm text-muted' }, s));
+    const Head = ({ t, s, children }) => h('div', { className: 'flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between' }, h('div', null, h('h1', { className: 'text-2xl font-semibold tracking-tight' }, t), s && h('p', { className: 'mt-1 text-sm text-muted' }, s)), children);
+    const Stat = ({ l, v, s, i }) => h('div', { className: 'card lift p-5' }, h('div', { className: 'flex items-center justify-between' }, h('span', { className: 'text-sm text-muted' }, l), h('span', { className: 'grid h-8 w-8 place-items-center rounded-lg bg-blue/10 text-blue' }, h(I, { n: i }))), h('div', { className: 'mt-3 text-3xl font-semibold tracking-tight' }, v), s && h('div', { className: 'mt-1 text-xs text-muted' }, s));
+    const Search = ({ v, set, ph }) => h('label', { className: 'relative block w-full sm:w-72' }, h(I, { n: 'search', c: 'pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted' }), h('input', { value: v, onChange: e => set(e.target.value), placeholder: ph, className: inp + ' pl-9' }));
+    const Pills = ({ opts, v, set }) => h('div', { className: 'inline-flex self-start rounded-lg bg-white p-1 ring-1 ring-line' }, opts.map(o => h('button', { key: o, type: 'button', onClick: () => set(o), className: 'rounded-md px-3 py-1.5 text-sm font-medium transition ' + (v === o ? 'bg-navy text-white shadow-sm' : 'text-muted hover:text-ink') }, o)));
+    const Donut = ({ v }) => { const c = 2 * Math.PI * 34; return h('div', { className: 'relative grid h-28 w-28 shrink-0 place-items-center' }, h('svg', { viewBox: '0 0 80 80', className: 'absolute inset-0 h-full w-full -rotate-90' }, h('circle', { cx: 40, cy: 40, r: 34, fill: 'none', stroke: '#E5EAF1', strokeWidth: 7 }), h('circle', { cx: 40, cy: 40, r: 34, fill: 'none', stroke: '#3978B8', strokeWidth: 7, strokeLinecap: 'round', strokeDasharray: c, strokeDashoffset: c * (1 - v / 100), className: 'transition-all duration-700' })), h('span', { className: 'text-xl font-semibold' }, v + '%')) };
+    const Toast = ({ t }) => t ? h('div', { role: 'status', className: 'fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-xl bg-navy px-4 py-3 text-sm text-white shadow-xl' }, h(I, { n: t.tone === 'err' ? 'x' : 'check', c: 'h-4 w-4 text-emerald-300' }), t.msg) : null;
+
+    function Login({ S, upd, notify }) {
+      const [role, setRole] = useState('student'), [email, setEmail] = useState(S.rememberEmail || ''), [pw, setPw] = useState(''), [show, setShow] = useState(false), [rem, setRem] = useState(!!S.rememberEmail), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+      const fill = r => { setRole(r); setEmail(DEMO[r].email); setPw(DEMO[r].pw); setErr('') };
+      const submit = async e => {
+        e.preventDefault(); setErr('');
+        if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Enter a valid email address.');
+        if (!pw) return setErr('Enter your password.');
+        setBusy(true);
+        try {
+          const result = await apiRequest('/auth/login', { method: 'POST', body: JSON.stringify({ email: email.trim().toLowerCase(), password: pw, role }) });
+          localStorage.setItem('joineazy_token', result.token);
+          const u = result.user, rec = { id: u.id, name: u.name, email: u.email, dept: u.department, studentId: u.studentOrEmployeeId }; upd({ session: { role: u.role, id: u.id }, rememberEmail: rem ? email.trim().toLowerCase() : '', students: u.role === 'student' ? [...S.students.filter(x => x.email !== u.email), rec] : S.students, profs: u.role === 'admin' ? [...S.profs.filter(x => x.email !== u.email), rec] : S.profs, professor: u.role === 'admin' ? rec : S.professor, currentUser: u });
+          notify('Signed in as ' + result.user.name);
+          location.hash = '/' + result.user.role;
+        } catch (error) { setErr(error.message || 'Unable to sign in. Check that the backend is running.'); setBusy(false); }
+      };
+      const Role = (r, l) => h('button', { type: 'button', onClick: () => { setRole(r); setErr('') }, 'aria-pressed': role === r, className: 'flex-1 rounded-md py-2 text-sm font-medium transition ' + (role === r ? 'bg-white text-navy shadow-sm' : 'text-muted hover:text-ink') }, l);
+      const brand = (cls) => h('div', { className: 'flex items-center gap-3 ' + cls }, h('div', { className: 'grid h-9 w-9 place-items-center rounded-lg bg-white text-base font-bold text-navy' }, 'J'), h('span', { className: 'text-lg font-semibold' }, 'Joineazy'));
+      return h('div', { className: 'grid min-h-screen lg:grid-cols-2' },
+        h('section', { className: 'hidden flex-col justify-between bg-navy p-12 text-white lg:flex' },
+          brand('text-white'),
+          h('div', { className: 'max-w-md space-y-6' },
+            h('h2', { className: 'text-4xl font-semibold leading-tight tracking-tight' }, 'Run groups, assignments and submissions in one place.'),
+            h('p', { className: 'text-white/70' }, 'A focused workspace for students and professors: clear deadlines, shared group progress and confirmed submissions.'),
+            h('ul', { className: 'space-y-3 text-sm text-white/80' }, ['Track every deadline and submission status', 'Coordinate group members by student ID or email', 'Monitor completion across all groups'].map(t => h('li', { key: t, className: 'flex items-center gap-3' }, h(I, { n: 'check', c: 'h-4 w-4 text-blue-200' }), t)))),
+          h('p', { className: 'text-xs text-white/50' }, 'Secure sign-in powered by JWT authentication.')),
+        h('section', { className: 'flex items-center justify-center p-6 sm:p-12' },
+          h('div', { className: 'w-full max-w-sm' },
+            h('div', { className: 'mb-8 lg:hidden' }, brand('text-navy')),
+            h('h1', { className: 'text-2xl font-semibold tracking-tight' }, 'Sign in'),
+            h('p', { className: 'mt-1 text-sm text-muted' }, 'Choose your role and enter your credentials.'),
+            h('form', { onSubmit: submit, className: 'mt-8 space-y-5' },
+              h('div', { className: 'flex gap-1 rounded-lg bg-bg p-1 ring-1 ring-line' }, Role('student', 'Student'), Role('admin', 'Professor')),
+              h(Fld, { l: 'Email address' }, h('input', { type: 'email', value: email, onChange: e => setEmail(e.target.value), className: inp, placeholder: 'name@joineazy.com', autoComplete: 'username' })),
+              h(Fld, { l: 'Password' }, h('div', { className: 'relative' },
+                h('input', { type: show ? 'text' : 'password', value: pw, onChange: e => setPw(e.target.value), className: inp + ' pr-10', autoComplete: 'current-password' }),
+                h('button', { type: 'button', onClick: () => setShow(!show), 'aria-label': 'Show or hide password', className: 'absolute right-2.5 top-2.5 text-muted hover:text-ink' }, h(I, { n: show ? 'off' : 'eye' })))),
+              h('label', { className: 'flex items-center gap-2 text-sm text-muted' }, h('input', { type: 'checkbox', checked: rem, onChange: e => setRem(e.target.checked), className: 'h-4 w-4 rounded accent-navy' }), 'Remember me on this device'),
+              err && h('div', { role: 'alert', className: 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700' }, err),
+              h(Btn, { type: 'submit', cls: 'w-full py-2.5', disabled: busy }, busy ? 'Signing in...' : 'Log in')),
+            h('p', { className: 'mt-5 text-center text-sm text-muted' }, 'New here? ', h('a', { href: '#/register', className: 'font-medium text-blue hover:underline' }, 'Create account')),
+            h('div', { className: 'mt-8 rounded-xl border border-line bg-white p-4' },
+              h('p', { className: 'mb-3 text-xs font-medium uppercase tracking-wide text-muted' }, 'Demo accounts'),
+              h('div', { className: 'space-y-2' }, [['student', 'Student', 'student@joineazy.com', 'Student123'], ['admin', 'Professor', 'admin@joineazy.com', 'Admin123']].map(([r, l, e, p]) => h('button', { key: r, type: 'button', onClick: () => fill(r), className: 'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-bg' }, h('span', null, h('span', { className: 'block font-medium' }, l), h('span', { className: 'block text-xs text-muted' }, e)), h('span', { className: 'font-mono text-xs text-muted' }, p))))))));
+    }
+
+    function GroupForm({ init, onSave, onClose }) {
+      const [v, setV] = useState({ name: init.name || '', desc: init.desc || '' }), [err, setErr] = useState('');
+      const submit = e => { e.preventDefault(); if (v.name.trim().length < 3) return setErr('Group name needs at least 3 characters.'); onSave({ name: v.name.trim(), desc: v.desc.trim() }) };
+      return h(Modal, { t: init.id ? 'Edit group' : 'Create new group', onClose },
+        h('form', { onSubmit: submit, className: 'space-y-4' },
+          h(Fld, { l: 'Group name', err }, h('input', { className: inp, value: v.name, onChange: e => { setV({ ...v, name: e.target.value }); setErr('') }, placeholder: 'e.g. Capstone Team Atlas', autoFocus: true })),
+          h(Fld, { l: 'Description' }, h('textarea', { rows: 3, className: inp, value: v.desc, onChange: e => setV({ ...v, desc: e.target.value }) })),
+          h('div', { className: 'flex justify-end gap-2 pt-2' }, h(Btn, { k: 's', onClick: onClose }, 'Cancel'), h(Btn, { type: 'submit' }, init.id ? 'Save changes' : 'Create group'))));
+    }
+
+    function SOverview({ c }) {
+      const { S, me, sid } = c, L = pub(S).filter(a => tgt(S, a).includes(sid)), done = L.filter(a => isDone(S, a, sid)), todo = L.filter(a => !isDone(S, a, sid)).sort((x, y) => new Date(x.due) - new Date(y.due)),
+        over = todo.filter(late).length, myG = S.groups.filter(g => g.members.includes(sid)),
+        recent = Object.entries(S.subs).filter(([k]) => k.endsWith('|' + sid)).sort((a, b) => new Date(b[1]) - new Date(a[1])).slice(0, 4);
+      return h('div', { className: 'space-y-6' },
+        h(Head, { t: 'Welcome back, ' + me.name.split(' ')[0], s: 'Here is what needs your attention.' }),
+        h('div', { className: 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4' },
+          h(Stat, { l: 'Total assignments', v: L.length, s: 'Assigned to you', i: 'file' }),
+          h(Stat, { l: 'Pending', v: todo.length, s: over + ' overdue', i: 'clock' }),
+          h(Stat, { l: 'Submitted', v: done.length, s: 'Confirmed', i: 'check' }),
+          h(Stat, { l: 'Active groups', v: myG.length, s: 'You are a member', i: 'users' })),
+        h('div', { className: 'grid gap-6 lg:grid-cols-3' },
+          h('div', { className: 'card p-6 lg:col-span-2' },
+            h('div', { className: 'mb-4 flex items-center justify-between' }, h('h2', { className: 'font-semibold' }, 'Upcoming deadlines'), h('a', { href: '#/student/assignments', className: 'text-sm text-blue hover:underline' }, 'View all')),
+            todo.length ? h('ul', { className: 'divide-y divide-line' }, todo.slice(0, 5).map(a => h('li', { key: a.id, className: 'flex items-center justify-between gap-4 py-3' }, h('div', { className: 'min-w-0' }, h('p', { className: 'truncate font-medium' }, a.title), h('p', { className: 'text-xs text-muted' }, 'Due ' + fd(a.due))), h(Badge, { s: stOf(S, a, sid) })))) : h(Empty, { t: 'No upcoming deadlines', s: 'You are all caught up.' })),
+          h('div', { className: 'card flex flex-col items-center gap-4 p-6' }, h('h2', { className: 'self-start font-semibold' }, 'Completion'), h(Donut, { v: pct(done.length, L.length) }), h('p', { className: 'text-center text-sm text-muted' }, done.length + ' of ' + L.length + ' assignments submitted'))),
+        h('div', { className: 'grid gap-6 lg:grid-cols-2' },
+          h('div', { className: 'card p-6' }, h('h2', { className: 'mb-4 font-semibold' }, 'Group progress'),
+            myG.length ? h('div', { className: 'space-y-5' }, myG.map(g => { const p = gProg(S, g); return h('div', { key: g.id }, h('div', { className: 'mb-2 flex justify-between text-sm' }, h('span', { className: 'font-medium' }, g.name), h('span', { className: 'text-muted' }, p.p + '%')), h(Bar, { v: p.p })) })) : h(Empty, { t: 'No groups yet' })),
+          h('div', { className: 'card p-6' }, h('h2', { className: 'mb-4 font-semibold' }, 'Recent activity'),
+            recent.length ? h('ul', { className: 'space-y-4' }, recent.map(([k, t]) => { const a = S.assignments.find(x => x.id === k.split('|')[0]); return h('li', { key: k, className: 'flex gap-3' }, h('span', { className: 'mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600' }, h(I, { n: 'check', c: 'h-3.5 w-3.5' })), h('div', null, h('p', { className: 'text-sm' }, 'Submission confirmed for ', h('span', { className: 'font-medium' }, a ? a.title : 'an assignment')), h('p', { className: 'text-xs text-muted' }, ft(t)))) })) : h(Empty, { t: 'No activity yet', s: 'Confirmed submissions appear here.' }))));
+    }
+
+    function Groups({ c }) {
+      const { S, upd, notify, go, sid } = c, [form, setForm] = useState(null), mine = S.groups.filter(g => g.members.includes(sid));
+      const create = g => { upd({ groups: [...S.groups, { ...g, id: 'g' + Date.now(), leader: sid, members: [sid] }] }); setForm(null); notify('Group created') };
+      return h('div', { className: 'space-y-6' },
+        h(Head, { t: 'My Groups', s: 'Groups you belong to and their progress.' }, h(Btn, { onClick: () => setForm({}) }, h(I, { n: 'plus' }), 'Create New Group')),
+        mine.length ? h('div', { className: 'grid gap-5 md:grid-cols-2' }, mine.map(g => {
+          const p = gProg(S, g); return h('div', { key: g.id, className: 'card lift flex flex-col p-6' },
+            h('div', { className: 'flex items-start justify-between gap-3' }, h('div', { className: 'min-w-0' }, h('h3', { className: 'truncate font-semibold' }, g.name), h('p', { className: 'mt-1 line-clamp-2 text-sm text-muted' }, g.desc || 'No description')), h(Av, { n: g.name })),
+            h('dl', { className: 'mt-5 grid grid-cols-3 gap-3 text-sm' }, [['Members', g.members.length], ['Leader', nm(S, g.leader).split(' ')[0]], ['Active', gActive(S, g)]].map(([l, v]) => h('div', { key: l, className: 'min-w-0' }, h('dt', { className: 'text-xs text-muted' }, l), h('dd', { className: 'mt-0.5 truncate font-medium' }, v)))),
+            h('div', { className: 'mt-5' }, h('div', { className: 'mb-2 flex justify-between text-xs' }, h('span', { className: 'text-muted' }, 'Completion'), h('span', { className: 'font-medium' }, p.p + '%')), h(Bar, { v: p.p })),
+            h(Btn, { k: 's', cls: 'mt-6 self-start', onClick: () => go('/student/groups/' + g.id) }, 'View Details'))
+        })) : h(Empty, { t: 'You are not in any groups yet', s: 'Create a group to get started.' }),
+        form && h(GroupForm, { init: form, onClose: () => setForm(null), onSave: create }));
+    }
+
+    function GroupDetail({ c }) {
+      const { S, upd, notify, go, sid, r2 } = c, g = S.groups.find(x => x.id === r2);
+      const [edit, setEdit] = useState(false), [add, setAdd] = useState(''), [aerr, setAerr] = useState(''), [ask, setAsk] = useState(null);
+      if (!g || !g.members.includes(sid)) return h('div', { className: 'space-y-4' }, h(Empty, { t: 'Group not found', s: 'It may have been removed, or you are not a member.' }), h(Btn, { k: 's', cls: 'self-start', onClick: () => go('/student/groups') }, 'Back to My Groups'));
+      const lead = g.leader === sid, P2 = gProg(S, g), setG = (fn) => upd({ groups: S.groups.map(x => x.id === g.id ? fn(x) : x) });
+      const addM = e => {
+        e.preventDefault(); const q = add.trim().toLowerCase(), s = S.students.find(x => x.id.toLowerCase() === q || x.email.toLowerCase() === q);
+        if (!s) return setAerr('No student found with that ID or email.');
+        if (g.members.includes(s.id)) return setAerr(s.name + ' is already in this group.');
+        setG(x => ({ ...x, members: [...x.members, s.id] })); setAdd(''); setAerr(''); notify(s.name + ' added to the group');
+      };
+      const removeM = id => { setG(x => ({ ...x, members: x.members.filter(m => m !== id) })); notify(nm(S, id) + ' removed from the group') };
+      const leave = () => {
+        const rest = g.members.filter(m => m !== sid);
+        if (!rest.length) { upd({ groups: S.groups.filter(x => x.id !== g.id) }); notify('You left the group. It was deleted as you were the last member.') }
+        else { setG(x => ({ ...x, members: rest, leader: x.leader === sid ? rest[0] : x.leader })); notify('You left ' + g.name) }
+        go('/student/groups');
+      };
+      const L = pub(S).filter(a => tgt(S, a).some(m => g.members.includes(m)));
+      return h('div', { className: 'space-y-6' },
+        h('button', { onClick: () => go('/student/groups'), className: 'inline-flex items-center gap-2 text-sm text-muted hover:text-ink' }, h(I, { n: 'arrow' }), 'Back to My Groups'),
+        h('div', { className: 'card p-6 md:p-8' },
+          h('div', { className: 'flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between' },
+            h('div', { className: 'min-w-0' }, h('h1', { className: 'text-2xl font-semibold tracking-tight' }, g.name), h('p', { className: 'mt-2 text-sm text-muted' }, g.desc || 'No description'), h('p', { className: 'mt-3 text-sm' }, 'Leader: ', h('span', { className: 'font-medium' }, nm(S, g.leader)))),
+            h('div', { className: 'flex shrink-0 gap-2' }, lead && h(Btn, { k: 's', onClick: () => setEdit(true) }, h(I, { n: 'edit' }), 'Edit'), h(Btn, { k: 's', onClick: () => setAsk({ t: 'Leave this group?', msg: 'You will lose access to this group’s assignments.', label: 'Leave group', danger: true, onOk: leave }) }, 'Leave group'))),
+          h('div', { className: 'mt-6' }, h('div', { className: 'mb-2 flex justify-between text-sm' }, h('span', { className: 'text-muted' }, 'Overall progress'), h('span', { className: 'font-medium' }, P2.p + '%')), h(Bar, { v: P2.p }))),
+        h('div', { className: 'grid gap-6 lg:grid-cols-3' },
+          h('div', { className: 'card p-6 lg:col-span-2' },
+            h('h2', { className: 'mb-4 font-semibold' }, 'Members (' + g.members.length + ')'),
+            lead && h('form', { onSubmit: addM, className: 'mb-5 flex flex-col gap-2 sm:flex-row' },
+              h('input', { value: add, onChange: e => { setAdd(e.target.value); setAerr('') }, placeholder: 'Add by student ID or email', className: inp + ' sm:flex-1' }),
+              h(Btn, { type: 'submit', disabled: !add.trim() }, h(I, { n: 'plus' }), 'Add member')),
+            aerr && h('p', { className: '-mt-3 mb-4 text-xs text-red-600' }, aerr),
+            h('ul', { className: 'divide-y divide-line' }, g.members.map(m => { const s = S.students.find(x => x.id === m); return h('li', { key: m, className: 'flex items-center gap-3 py-3' }, h(Av, { n: s.name }), h('div', { className: 'min-w-0 flex-1' }, h('p', { className: 'truncate text-sm font-medium' }, s.name, m === g.leader && h('span', { className: 'ml-2 rounded-full bg-blue/10 px-2 py-0.5 text-xs text-blue' }, 'Leader')), h('p', { className: 'truncate text-xs text-muted' }, s.id + ' · ' + s.email)), lead && m !== sid && h(Btn, { k: 's', cls: 'px-2.5 py-1.5 text-xs', onClick: () => setAsk({ t: 'Remove member?', msg: 'Remove ' + s.name + ' from ' + g.name + '?', label: 'Remove', danger: true, onOk: () => { removeM(m); setAsk(null) } }) }, 'Remove')) }))),
+          h('div', { className: 'card p-6' }, h('h2', { className: 'mb-4 font-semibold' }, 'Assignment progress'),
+            L.length ? h('ul', { className: 'space-y-5' }, L.map(a => { const tg = g.members.filter(m => tgt(S, a).includes(m)), n = tg.filter(m => isDone(S, a, m)).length; return h('li', { key: a.id }, h('div', { className: 'mb-1.5 flex justify-between gap-2 text-sm' }, h('span', { className: 'truncate font-medium' }, a.title), h('span', { className: 'shrink-0 text-muted' }, n + '/' + tg.length)), h(Bar, { v: pct(n, tg.length) })) })) : h(Empty, { t: 'No assignments yet' }))),
+        ask && h(Confirm, { ...ask, onClose: () => setAsk(null) }),
+        edit && h(GroupForm, { init: g, onClose: () => setEdit(false), onSave: v => { setG(x => ({ ...x, ...v })); setEdit(false); notify('Group updated') } }));
+    }
+
+    function SAssign({ c }) {
+      const { S, upd, notify, sid } = c, [q, setQ] = useState(''), [f, setF] = useState('All'), [sort, setSort] = useState('asc'), [ask, setAsk] = useState(null);
+      const L = pub(S).filter(a => tgt(S, a).includes(sid)).map(a => ({ a, st: stOf(S, a, sid) }))
+        .filter(({ a, st }) => (f === 'All' || st === f) && (a.title + ' ' + a.desc + ' ' + a.prof).toLowerCase().includes(q.trim().toLowerCase()))
+        .sort((x, y) => (new Date(x.a.due) - new Date(y.a.due)) * (sort === 'asc' ? 1 : -1));
+      const confirm = a => {
+        if (S.subs[a.id + '|' + sid]) return notify('This submission is already confirmed', 'err');
+        upd({ subs: { ...S.subs, [a.id + '|' + sid]: new Date().toISOString() } }); setAsk(null); notify('Submission confirmed for ' + a.title);
+      };
+      return h('div', { className: 'space-y-6' },
+        h(Head, { t: 'All Assignments', s: 'Open the OneDrive folder, then confirm once your work is uploaded.' }),
+        h('div', { className: 'flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between' },
+          h(Pills, { opts: ['All', 'Pending', 'Submitted', 'Overdue'], v: f, set: setF }),
+          h('div', { className: 'flex flex-col gap-2 sm:flex-row' }, h(Search, { v: q, set: setQ, ph: 'Search assignments' }), h('select', { value: sort, onChange: e => setSort(e.target.value), className: inp + ' sm:w-auto' }, h('option', { value: 'asc' }, 'Deadline: earliest first'), h('option', { value: 'desc' }, 'Deadline: latest first')))),
+        L.length ? h('div', { className: 'grid gap-5 xl:grid-cols-2' }, L.map(({ a, st }) => h('article', { key: a.id, className: 'card lift flex flex-col p-6' },
+          h('div', { className: 'flex items-start justify-between gap-3' }, h('div', { className: 'min-w-0' }, h('h3', { className: 'font-semibold' }, a.title), h('p', { className: 'mt-1 text-sm text-muted' }, a.desc)), h(Badge, { s: st })),
+          h('dl', { className: 'mt-5 grid grid-cols-2 gap-x-6 gap-y-3 text-sm' }, [['Professor', a.prof], ['Assigned group', gNames(S, a)], ['Published', fd(a.posted)], ['Due', fd(a.due)]].map(([l, v]) => h('div', { key: l, className: 'min-w-0' }, h('dt', { className: 'text-xs text-muted' }, l), h('dd', { className: 'truncate font-medium' }, v)))),
+          h('div', { className: 'mt-6 flex flex-wrap gap-2' },
+            h('a', { href: a.url || undefined, target: '_blank', rel: 'noopener noreferrer', className: 'inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium ring-1 ring-line transition hover:bg-bg ' + (a.url ? '' : 'pointer-events-none opacity-50') }, h(I, { n: 'ext' }), 'Open OneDrive'),
+            st === 'Submitted' ? h('span', { className: 'inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3.5 py-2 text-sm font-medium text-emerald-700' }, h(I, { n: 'check' }), 'Submitted') : h(Btn, { onClick: () => setAsk(a) }, 'Yes, I have submitted')))))
+          : h(Empty, { t: 'No assignments match', s: 'Try another filter or search term.' }),
+        ask && h(Modal, { t: 'Confirm submission', onClose: () => setAsk(null), foot: [h(Btn, { key: 'c', k: 's', onClick: () => setAsk(null) }, 'Cancel'), h(Btn, { key: 'o', onClick: () => confirm(ask) }, 'Confirm Submission')] },
+          h('p', { className: 'text-sm' }, 'Have you uploaded your completed assignment to the provided OneDrive link?'),
+          h('p', { className: 'mt-3 text-xs text-muted' }, ask.title)));
+    }
+
+    function SSubs({ c }) {
+      const { S, sid } = c, rows = Object.entries(S.subs).filter(([k]) => k.endsWith('|' + sid)).map(([k, t]) => ({ a: S.assignments.find(x => x.id === k.split('|')[0]), t })).filter(r => r.a).sort((x, y) => new Date(y.t) - new Date(x.t));
+      return h('div', { className: 'space-y-6' }, h(Head, { t: 'My Submissions', s: 'Assignments you have confirmed as submitted.' }),
+        rows.length ? h('div', { className: 'card overflow-x-auto' }, h('table', { className: 'w-full min-w-[560px] text-left text-sm' },
+          h('thead', { className: 'border-b border-line text-xs uppercase tracking-wide text-muted' }, h('tr', null, ['Assignment', 'Group', 'Professor', 'Confirmed', 'Status'].map(x => h('th', { key: x, className: 'px-5 py-3 font-medium' }, x)))),
+          h('tbody', { className: 'divide-y divide-line' }, rows.map(({ a, t }) => h('tr', { key: a.id + t, className: 'transition hover:bg-bg/70' }, h('td', { className: 'px-5 py-4 font-medium' }, a.title), h('td', { className: 'px-5 py-4 text-muted' }, gNames(S, a)), h('td', { className: 'px-5 py-4 text-muted' }, a.prof), h('td', { className: 'px-5 py-4 text-muted' }, ft(t)), h('td', { className: 'px-5 py-4' }, h(Badge, { s: 'Submitted' })))))))
+          : h(Empty, { t: 'No submissions yet', s: 'Confirm an assignment from All Assignments to see it here.' }));
+    }
+
+    function AOverview({ c }) {
+      const { S, go } = c, P3 = pub(S); let pairs = 0, done = 0;
+      P3.forEach(a => tgt(S, a).forEach(m => { pairs++; if (isDone(S, a, m)) done++ }));
+      const recent = Object.entries(S.subs).sort((a, b) => new Date(b[1]) - new Date(a[1])).slice(0, 5), up = P3.filter(a => !late(a)).sort((x, y) => new Date(x.due) - new Date(y.due)).slice(0, 4);
+      return h('div', { className: 'space-y-6' },
+        h(Head, { t: 'Professor Dashboard', s: 'Track submissions across all of your courses.' }, h(Btn, { onClick: () => go('/admin/assignments/new') }, h(I, { n: 'plus' }), 'Create Assignment')),
+        h('div', { className: 'grid gap-4 sm:grid-cols-2 xl:grid-cols-5' },
+          h(Stat, { l: 'Total students', v: S.students.length, i: 'users' }),
+          h(Stat, { l: 'Total groups', v: S.groups.length, i: 'users' }),
+          h(Stat, { l: 'Total assignments', v: S.assignments.length, s: P3.length + ' published', i: 'file' }),
+          h(Stat, { l: 'Submitted', v: done, s: 'Confirmed by students', i: 'check' }),
+          h(Stat, { l: 'Pending submissions', v: pairs - done, i: 'clock' })),
+        h('div', { className: 'grid gap-6 lg:grid-cols-3' },
+          h('div', { className: 'card flex flex-col items-center gap-4 p-6' }, h('h2', { className: 'self-start font-semibold' }, 'Completion'), h(Donut, { v: pct(done, pairs) }), h('p', { className: 'text-center text-sm text-muted' }, 'Across ' + pairs + ' student assignments')),
+          h('div', { className: 'card p-6' }, h('h2', { className: 'mb-4 font-semibold' }, 'Upcoming deadlines'),
+            up.length ? h('ul', { className: 'divide-y divide-line' }, up.map(a => { const tg = tgt(S, a), n = tg.filter(m => isDone(S, a, m)).length; return h('li', { key: a.id, className: 'py-3' }, h('div', { className: 'flex justify-between gap-3' }, h('p', { className: 'truncate text-sm font-medium' }, a.title), h('span', { className: 'shrink-0 text-xs text-muted' }, fd(a.due))), h('div', { className: 'mt-2 flex items-center gap-3' }, h('div', { className: 'flex-1' }, h(Bar, { v: pct(n, tg.length) })), h('span', { className: 'text-xs text-muted' }, n + '/' + tg.length))) })) : h(Empty, { t: 'No upcoming deadlines' })),
+          h('div', { className: 'card p-6' }, h('h2', { className: 'mb-4 font-semibold' }, 'Group performance'),
+            S.groups.length ? h('ul', { className: 'space-y-4' }, S.groups.map(g => { const p = gProg(S, g); return h('li', { key: g.id }, h('div', { className: 'mb-1.5 flex justify-between text-sm' }, h('span', { className: 'truncate font-medium' }, g.name), h('span', { className: 'text-muted' }, p.p + '%')), h(Bar, { v: p.p })) })) : h(Empty, { t: 'No groups yet' }))),
+        h('div', { className: 'card p-6' }, h('h2', { className: 'mb-4 font-semibold' }, 'Recent submissions'),
+          recent.length ? h('ul', { className: 'divide-y divide-line' }, recent.map(([k, t]) => { const [aid, id] = k.split('|'), a = S.assignments.find(x => x.id === aid); return h('li', { key: k, className: 'flex items-center justify-between gap-4 py-3 text-sm' }, h('span', null, h('span', { className: 'font-medium' }, nm(S, id)), ' submitted ', h('span', { className: 'text-muted' }, a ? a.title : '')), h('span', { className: 'shrink-0 text-xs text-muted' }, ft(t))) })) : h(Empty, { t: 'No submissions yet' })));
+    }
+
+    function AManage({ c }) {
+      const { S, upd, notify, go } = c, [q, setQ] = useState(''), [f, setF] = useState('All'), [view, setView] = useState(null), [ask, setAsk] = useState(null);
+      const L = S.assignments.filter(a => (f === 'All' || a.status === f.toLowerCase()) && a.title.toLowerCase().includes(q.trim().toLowerCase()));
+      const del = a => { upd({ assignments: S.assignments.filter(x => x.id !== a.id), subs: Object.fromEntries(Object.entries(S.subs).filter(([k]) => !k.startsWith(a.id + '|'))) }); setAsk(null); notify('Assignment deleted') };
+      const vis = a => a.vis === 'all' ? 'All students' : a.vis === 'groups' ? a.groups.length + ' group(s)' : a.students.length + ' student(s)';
+      return h('div', { className: 'space-y-6' },
+        h(Head, { t: 'Manage Assignments', s: 'Publish, edit and remove coursework.' }, h(Btn, { onClick: () => go('/admin/assignments/new') }, h(I, { n: 'plus' }), 'Create Assignment')),
+        h('div', { className: 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between' }, h(Pills, { opts: ['All', 'Published', 'Draft'], v: f, set: setF }), h(Search, { v: q, set: setQ, ph: 'Search by title' })),
+        L.length ? h('div', { className: 'card overflow-x-auto' }, h('table', { className: 'w-full min-w-[720px] text-left text-sm' },
+          h('thead', { className: 'border-b border-line text-xs uppercase tracking-wide text-muted' }, h('tr', null, ['Title', 'Visibility', 'Due', 'Confirmed', 'Status', ''].map((x, i) => h('th', { key: i, className: 'px-5 py-3 font-medium' }, x)))),
+          h('tbody', { className: 'divide-y divide-line' }, L.map(a => {
+            const tg = tgt(S, a), n = tg.filter(m => isDone(S, a, m)).length; return h('tr', { key: a.id, className: 'transition hover:bg-bg/70' },
+              h('td', { className: 'px-5 py-4 font-medium' }, a.title), h('td', { className: 'px-5 py-4 text-muted' }, vis(a)), h('td', { className: 'px-5 py-4 text-muted' }, fd(a.due)),
+              h('td', { className: 'px-5 py-4' }, h('div', { className: 'flex items-center gap-3' }, h('div', { className: 'w-24' }, h(Bar, { v: pct(n, tg.length) })), h('span', { className: 'text-xs text-muted' }, n + '/' + tg.length))),
+              h('td', { className: 'px-5 py-4' }, h(Badge, { s: a.status === 'draft' ? 'Draft' : 'Published' })),
+              h('td', { className: 'px-5 py-4' }, h('div', { className: 'flex justify-end gap-1' }, h(IconBtn, { i: 'eye', l: 'View details', onClick: () => setView(a) }), h(IconBtn, { i: 'edit', l: 'Edit', onClick: () => go('/admin/assignments/edit/' + a.id) }), h(IconBtn, { i: 'trash', l: 'Delete', danger: true, onClick: () => setAsk(a) }))))
+          }))))
+          : h(Empty, { t: 'No assignments found', s: 'Create an assignment or change your filter.' }),
+        view && h(Modal, { t: view.title, onClose: () => setView(null), foot: [h(Btn, { key: 'x', k: 's', onClick: () => setView(null) }, 'Close')] },
+          h('dl', { className: 'space-y-4 text-sm' }, [['Professor', view.prof], ['Due', fd(view.due)], ['Visibility', vis(view)], ['Description', view.desc], ['Instructions', view.instr || 'None'], ['OneDrive link', view.url || 'Not provided']].map(([l, v]) => h('div', { key: l }, h('dt', { className: 'text-xs text-muted' }, l), h('dd', { className: 'mt-0.5 break-words' }, v))))),
+        ask && h(Confirm, { t: 'Delete assignment?', msg: '“' + ask.title + '” and every confirmation for it will be removed. This cannot be undone.', label: 'Delete', danger: true, onOk: () => del(ask), onClose: () => setAsk(null) }));
+    }
+
+    function AForm({ c }) {
+      const { S, upd, notify, go, r2, r3 } = c, ed = r2 === 'edit' ? S.assignments.find(a => a.id === r3) : null;
+      const [v, setV] = useState(() => ed ? { ...ed, due: new Date(ed.due).toLocaleDateString('en-CA') } : { title: '', desc: '', due: '', url: '', instr: '', vis: 'all', groups: [], students: [] }), [er, setEr] = useState({});
+      if (r2 === 'edit' && !ed) return h(Empty, { t: 'Assignment not found', s: 'It may have been deleted.' });
+      const set = p => setV(x => ({ ...x, ...p })), tog = (k, id) => set({ [k]: v[k].includes(id) ? v[k].filter(x => x !== id) : [...v[k], id] });
+      const save = st => {
+        const e = {};
+        if (v.title.trim().length < 3) e.title = 'Enter a title of at least 3 characters.';
+        if (!v.desc.trim()) e.desc = 'Add a short description.';
+        if (!v.due) e.due = 'Choose a due date.';
+        if (v.url.trim() && !/^https:\/\/\S+$/.test(v.url.trim())) e.url = 'Use a full https:// link.';
+        if (st === 'published' && !v.url.trim()) e.url = 'A OneDrive link is required to publish.';
+        if (v.vis === 'groups' && !v.groups.length) e.vis = 'Select at least one group.';
+        if (v.vis === 'students' && !v.students.length) e.vis = 'Select at least one student.';
+        setEr(e); if (Object.keys(e).length) return;
+        const rec = { ...v, id: ed ? ed.id : 'a' + Date.now(), title: v.title.trim(), desc: v.desc.trim(), instr: v.instr.trim(), url: v.url.trim(), due: new Date(v.due + 'T23:59:00').toISOString(), status: st, prof: c.me.name, posted: ed ? ed.posted : new Date().toISOString() };
+        upd({ assignments: ed ? S.assignments.map(a => a.id === ed.id ? rec : a) : [...S.assignments, rec] });
+        notify(st === 'draft' ? 'Draft saved' : ed ? 'Assignment updated' : 'Assignment published'); go('/admin/assignments');
+      };
+      const vo = [['all', 'All students'], ['groups', 'Specific groups'], ['students', 'Selected students']];
+      return h('div', { className: 'space-y-6' },
+        h('button', { onClick: () => go('/admin/assignments'), className: 'inline-flex items-center gap-2 text-sm text-muted hover:text-ink' }, h(I, { n: 'arrow' }), 'Back to assignments'),
+        h(Head, { t: ed ? 'Edit assignment' : 'Create assignment', s: 'Students see published assignments only. Drafts stay hidden.' }),
+        h('form', { onSubmit: e => e.preventDefault(), className: 'grid gap-6 lg:grid-cols-3' },
+          h('div', { className: 'card space-y-5 p-6 lg:col-span-2' },
+            h(Fld, { l: 'Assignment title', err: er.title }, h('input', { className: inp, value: v.title, onChange: e => set({ title: e.target.value }) })),
+            h(Fld, { l: 'Description', err: er.desc }, h('textarea', { rows: 3, className: inp, value: v.desc, onChange: e => set({ desc: e.target.value }) })),
+            h('div', { className: 'grid gap-5 sm:grid-cols-2' },
+              h(Fld, { l: 'Due date', err: er.due }, h('input', { type: 'date', className: inp, value: v.due, onChange: e => set({ due: e.target.value }) })),
+              h(Fld, { l: 'OneDrive submission URL', err: er.url }, h('input', { className: inp, placeholder: 'https://onedrive.live.com/...', value: v.url, onChange: e => set({ url: e.target.value }) }))),
+            h(Fld, { l: 'Assignment instructions' }, h('textarea', { rows: 4, className: inp, value: v.instr, onChange: e => set({ instr: e.target.value }) }))),
+          h('div', { className: 'card space-y-5 p-6' },
+            h('div', { className: 'space-y-2' }, h('span', { className: 'block text-xs font-medium' }, 'Visibility'), vo.map(([k, l]) => h('label', { key: k, className: 'flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm transition hover:bg-bg ' + (v.vis === k ? 'border-blue bg-blue/5' : 'border-line') }, h('input', { type: 'radio', name: 'vis', checked: v.vis === k, onChange: () => set({ vis: k }), className: 'accent-navy' }), l))),
+            er.vis && h('p', { className: 'text-xs text-red-600' }, er.vis),
+            v.vis === 'groups' && h('div', { className: 'space-y-2' }, h('span', { className: 'block text-xs font-medium' }, 'Groups'), S.groups.map(g => h('label', { key: g.id, className: 'flex items-center gap-2 text-sm' }, h('input', { type: 'checkbox', checked: v.groups.includes(g.id), onChange: () => tog('groups', g.id), className: 'accent-navy' }), g.name))),
+            v.vis === 'students' && h('div', { className: 'space-y-2' }, h('span', { className: 'block text-xs font-medium' }, 'Students'), S.students.map(s => h('label', { key: s.id, className: 'flex items-center gap-2 text-sm' }, h('input', { type: 'checkbox', checked: v.students.includes(s.id), onChange: () => tog('students', s.id), className: 'accent-navy' }), s.name)))),
+          h('div', { className: 'flex flex-wrap gap-2 lg:col-span-3 lg:justify-end' },
+            h(Btn, { k: 's', onClick: () => go('/admin/assignments') }, 'Cancel'),
+            h(Btn, { k: 's', onClick: () => save('draft') }, 'Save as Draft'),
+            h(Btn, { onClick: () => save('published') }, 'Publish Assignment'))));
+    }
+
+    function AGroups({ c }) {
+      const { S } = c;
+      return h('div', { className: 'space-y-6' }, h(Head, { t: 'Student Groups', s: 'Membership and completion for every group.' }),
+        S.groups.length ? h('div', { className: 'grid gap-5 md:grid-cols-2 xl:grid-cols-3' }, S.groups.map(g => {
+          const p = gProg(S, g); return h('div', { key: g.id, className: 'card lift p-6' },
+            h('div', { className: 'flex items-start justify-between gap-3' }, h('div', { className: 'min-w-0' }, h('h3', { className: 'truncate font-semibold' }, g.name), h('p', { className: 'mt-1 text-xs text-muted' }, 'Leader: ' + nm(S, g.leader))), h('span', { className: 'shrink-0 rounded-full bg-bg px-2.5 py-1 text-xs font-medium text-muted ring-1 ring-line' }, g.members.length + ' members')),
+            h('div', { className: 'mt-5 flex -space-x-2' }, g.members.map(m => h('div', { key: m, title: nm(S, m), className: 'grid h-8 w-8 place-items-center rounded-full bg-navy/10 text-[11px] font-semibold text-navy ring-2 ring-white' }, ini(nm(S, m))))),
+            h('div', { className: 'mt-5' }, h('div', { className: 'mb-2 flex justify-between text-xs' }, h('span', { className: 'text-muted' }, 'Completion'), h('span', { className: 'font-medium' }, p.p + '%')), h(Bar, { v: p.p })),
+            h('p', { className: 'mt-4 text-xs text-muted' }, gActive(S, g) + ' active assignments'))
+        })) : h(Empty, { t: 'No groups yet', s: 'Students create groups from their dashboard.' }));
+    }
+
+    function Track({ c }) {
+      const { S } = c, [q, setQ] = useState(''), [f, setF] = useState('All'), [view, setView] = useState(null), rows = [];
+      pub(S).forEach(a => {
+        const tg = tgt(S, a); S.groups.forEach(g => {
+          const ms = g.members.filter(m => tg.includes(m)); if (!ms.length) return; const n = ms.filter(m => isDone(S, a, m));
+          rows.push({ a, g, ms, n: n.length, st: n.length === ms.length ? 'Submitted' : late(a) ? 'Overdue' : 'Pending', date: n.map(m => S.subs[a.id + '|' + m]).sort().pop() })
+        })
+      });
+      const L = rows.filter(r => (f === 'All' || r.st === f) && (!q.trim() || (r.g.name + ' ' + r.ms.map(m => nm(S, m)).join(' ')).toLowerCase().includes(q.trim().toLowerCase())));
+      return h('div', { className: 'space-y-6' },
+        h(Head, { t: 'Submission Tracking', s: 'Follow each group’s confirmations against every published assignment.' }),
+        h('div', { className: 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between' }, h(Pills, { opts: ['All', 'Pending', 'Submitted', 'Overdue'], v: f, set: setF }), h(Search, { v: q, set: setQ, ph: 'Search group or student' })),
+        L.length ? h('div', { className: 'card overflow-x-auto' }, h('table', { className: 'w-full min-w-[900px] text-left text-sm' },
+          h('thead', { className: 'border-b border-line text-xs uppercase tracking-wide text-muted' }, h('tr', null, ['Group', 'Members', 'Assignment', 'Last submitted', 'Status', 'Progress', ''].map((x, i) => h('th', { key: i, className: 'px-5 py-3 font-medium' }, x)))),
+          h('tbody', { className: 'divide-y divide-line' }, L.map(r => h('tr', { key: r.a.id + r.g.id, className: 'transition hover:bg-bg/70' },
+            h('td', { className: 'px-5 py-4 font-medium' }, r.g.name),
+            h('td', { className: 'max-w-[220px] truncate px-5 py-4 text-muted' }, r.ms.map(m => nm(S, m)).join(', ')),
+            h('td', { className: 'px-5 py-4' }, r.a.title),
+            h('td', { className: 'whitespace-nowrap px-5 py-4 text-muted' }, r.date ? fd(r.date) : 'None yet'),
+            h('td', { className: 'px-5 py-4' }, h(Badge, { s: r.st })),
+            h('td', { className: 'px-5 py-4' }, h('div', { className: 'flex items-center gap-3' }, h('div', { className: 'w-24' }, h(Bar, { v: pct(r.n, r.ms.length) })), h('span', { className: 'text-xs text-muted' }, r.n + '/' + r.ms.length))),
+            h('td', { className: 'px-5 py-4 text-right' }, h(Btn, { k: 's', cls: 'px-3 py-1.5 text-xs', onClick: () => setView(r) }, 'View')))))))
+          : h(Empty, { t: 'No submissions match', s: 'Adjust the filter or search.' }),
+        view && h(Modal, { t: view.g.name, onClose: () => setView(null), foot: [h(Btn, { key: 'x', k: 's', onClick: () => setView(null) }, 'Close')] },
+          h('p', { className: 'mb-4 text-sm text-muted' }, view.a.title + ' · due ' + fd(view.a.due)),
+          h('ul', { className: 'divide-y divide-line' }, view.ms.map(m => {
+            const t = S.subs[view.a.id + '|' + m]; return h('li', { key: m, className: 'flex items-center justify-between gap-3 py-3' },
+              h('div', { className: 'flex min-w-0 items-center gap-3' }, h(Av, { n: nm(S, m) }), h('div', { className: 'min-w-0' }, h('p', { className: 'truncate text-sm font-medium' }, nm(S, m)), h('p', { className: 'text-xs text-muted' }, m))),
+              h('div', { className: 'shrink-0 text-right' }, h(Badge, { s: t ? 'Submitted' : late(view.a) ? 'Overdue' : 'Pending' }), t && h('p', { className: 'mt-1 text-xs text-muted' }, ft(t))))
+          }))));
+    }
+
+    function Register({ S, upd, notify }) {
+      const DEPTS = ['Computer Science', 'Data Science', 'Information Systems', 'Mathematics', 'Business Administration'];
+      const [rr, setRr] = useState('student'), [v, setV] = useState({ name: '', sid: '', email: '', dept: '', pw: '', cpw: '' }), [er, setEr] = useState({}), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
+      const isP = rr === 'admin', set = p => setV(x => ({ ...x, ...p })), go = p => { location.hash = p }, pick = r => { setRr(r); setEr({}) };
+      const submit = async e => {
+        e.preventDefault();
+        const x = {}, em = v.email.trim().toLowerCase(), sid = v.sid.trim();
+        if (v.name.trim().length < 3) x.name = 'Enter your full name.';
+        if (isP ? sid.length < 3 : !/\d{4}-\d{4}$/.test(sid)) x.sid = isP ? 'Enter your employee ID (at least 3 characters).' : 'Use the format 2024-0142.';
+        if (!/^\S+@\S+\.\S+$/.test(em)) x.email = 'Enter a valid email address.';
+        if (!v.dept) x.dept = 'Select your department.';
+        if (v.pw.length < 8 || !/[A-Za-z]/.test(v.pw) || !/\d/.test(v.pw)) x.pw = 'Use 8 or more characters with a letter and a number.';
+        if (v.cpw !== v.pw) x.cpw = 'Passwords do not match.';
+        setEr(x); if (Object.keys(x).length) return;
+        setBusy(true);
+        try {
+          await apiRequest('/auth/register', { method: 'POST', body: JSON.stringify({ name: v.name.trim(), studentOrEmployeeId: sid, email: em, department: v.dept, password: v.pw, role: rr }) });
+          setBusy(false); setDone(true); notify('Account created');
+        } catch (error) { setBusy(false); setEr({ email: error.message || 'Registration failed.' }); }
+      };
+      if (done) return h('div', { className: 'flex min-h-screen items-center justify-center p-6' }, h('div', { className: 'card w-full max-w-md p-8 text-center' },
+        h('div', { className: 'mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600' }, h(I, { n: 'check', c: 'h-6 w-6' })),
+        h('h1', { className: 'mt-5 text-xl font-semibold' }, 'Account created'),
+        h('p', { className: 'mt-2 text-sm text-muted' }, 'You can now log in as ' + (isP ? 'a professor' : 'a student') + ' with your email and password.'),
+        h(Btn, { cls: 'mt-6 w-full', onClick: () => go('') }, 'Go to login')));
+      const txt = (k, l, ph) => h(Fld, { l, err: er[k] }, h('input', { className: inp, value: v[k], placeholder: ph, onChange: e => set({ [k]: e.target.value }) }));
+      const pwf = (k, l) => h(Fld, { l, err: er[k] }, h('input', { type: show ? 'text' : 'password', className: inp, value: v[k], autoComplete: 'new-password', onChange: e => set({ [k]: e.target.value }) }));
+      return h('div', { className: 'flex min-h-screen items-center justify-center p-6 sm:p-12' },
+        h('div', { className: 'w-full max-w-lg' },
+          h('div', { className: 'mb-8 flex items-center gap-3' }, h('div', { className: 'grid h-9 w-9 place-items-center rounded-lg bg-navy font-bold text-white' }, 'J'), h('span', { className: 'text-lg font-semibold' }, 'Joineazy')),
+          h('h1', { className: 'text-2xl font-semibold tracking-tight' }, isP ? 'Create professor account' : 'Create student account'),
+          h('p', { className: 'mt-1 text-sm text-muted' }, 'Use your university ' + (isP ? 'employee ID' : 'student ID') + ' and email.'),
+          h('form', { onSubmit: submit, noValidate: true, className: 'card mt-8 space-y-5 p-6 sm:p-8' },
+            h('div', { className: 'flex gap-1 rounded-lg bg-bg p-1 ring-1 ring-line' }, [['student', 'Student'], ['admin', 'Professor']].map(([r, l]) => h('button', { key: r, type: 'button', onClick: () => pick(r), 'aria-pressed': rr === r, className: 'flex-1 rounded-md py-2 text-sm font-medium transition ' + (rr === r ? 'bg-white text-navy shadow-sm' : 'text-muted hover:text-ink') }, l))),
+            h('div', { className: 'grid gap-5 sm:grid-cols-2' },
+              txt('name', 'Full name', isP ? 'Dr. Priya Raman' : 'Alex Morgan'),
+              txt('sid', isP ? 'Employee ID' : 'Student ID', isP ? 'PRF-1024' : '2024-0142'),
+              txt('email', 'Email address', 'name@university.edu'),
+              h(Fld, { l: 'Department', err: er.dept }, h('select', { className: inp, value: v.dept, onChange: e => set({ dept: e.target.value }) }, h('option', { value: '' }, 'Select department'), ...DEPTS.map(d => h('option', { key: d, value: d }, d)))),
+              pwf('pw', 'Password'),
+              pwf('cpw', 'Confirm password')),
+            h('div', { className: 'flex flex-wrap items-center justify-between gap-3' },
+              h('label', { className: 'flex items-center gap-2 text-sm text-muted' }, h('input', { type: 'checkbox', checked: show, onChange: e => setShow(e.target.checked), className: 'h-4 w-4 rounded accent-navy' }), 'Show password'),
+              h('span', { className: 'text-xs text-muted' }, '8+ characters, with a letter and a number')),
+            h(Btn, { type: 'submit', cls: 'w-full py-2.5', disabled: busy }, busy ? 'Creating account...' : 'Register')),
+          h('p', { className: 'mt-6 text-center text-sm text-muted' }, 'Already registered? ', h('button', { type: 'button', onClick: () => go(''), className: 'font-medium text-blue hover:underline' }, 'Log in')),
+          h('p', { className: 'mt-4 text-center text-xs text-muted' }, 'Accounts are securely stored in PostgreSQL. Passwords are hashed.')));
+    }
+    function App() {
+      const [S, setS] = useState(load), [toast, setToast] = useState(null), [hash, setHash] = useState(location.hash), [menu, setMenu] = useState(false);
+      const upd = p => setS(s => ({ ...s, ...p })), notify = (msg, tone) => setToast({ msg, tone, k: Date.now() }), go = p => { location.hash = p };
+      const parts = hash.replace(/^#\/?/, '').split('/'), r0 = parts[0], sec = parts[1] || 'overview', r2 = parts[2], r3 = parts[3], role = S.session && S.session.role;
+      useEffect(() => { try { localStorage.setItem(K, JSON.stringify(S)) } catch (e) { } }, [S]);
+      useEffect(() => { const f = () => setHash(location.hash); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, []);
+      useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t) }, [toast]);
+      useEffect(() => { if (role && r0 !== role) go('/' + role) }, [role, r0]);
+      if (!role) return h(React.Fragment, null, r0 === 'register' ? h(Register, { S, upd, notify }) : h(Login, { S, upd, notify }), h(Toast, { t: toast }));
+      const admin = role === 'admin', me = admin ? (S.profs.find(p => p.id === S.session.id) || S.professor) : S.students.find(s => s.id === S.session.id), sid = admin ? S.session.id : me.id;
+      const nav = NAV[role], cur = nav.find(n => n[0] === sec) || nav[0], c = { S, upd, notify, go, me, sid, sec, r2, r3 };
+      const page = !admin ? (sec === 'groups' ? (r2 ? h(GroupDetail, { c }) : h(Groups, { c })) : sec === 'assignments' ? h(SAssign, { c }) : sec === 'submissions' ? h(SSubs, { c }) : h(SOverview, { c }))
+        : (sec === 'assignments' ? (r2 ? h(AForm, { c }) : h(AManage, { c })) : sec === 'groups' ? h(AGroups, { c }) : sec === 'tracking' ? h(Track, { c }) : h(AOverview, { c }));
+      const logout = () => { upd({ session: null }); go('') };
+      return h('div', { className: 'min-h-screen md:flex' },
+        menu && h('div', { className: 'fixed inset-0 z-30 bg-navy/30 md:hidden', onClick: () => setMenu(false) }),
+        h('aside', { className: 'fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-navy text-white transition-transform duration-300 md:sticky md:top-0 md:h-screen md:translate-x-0 ' + (menu ? 'translate-x-0' : '-translate-x-full') },
+          h('div', { className: 'flex h-16 items-center gap-3 border-b border-white/10 px-6' }, h('div', { className: 'grid h-8 w-8 place-items-center rounded-lg bg-white text-sm font-bold text-navy' }, 'J'), h('span', { className: 'font-semibold tracking-tight' }, 'Joineazy')),
+          h('nav', { className: 'flex-1 space-y-1 p-3' }, nav.map(([k, l, i]) => h('a', { key: k, href: '#/' + role + (k === 'overview' ? '' : '/' + k), onClick: () => setMenu(false), className: 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition hover:bg-white/10 ' + (cur[0] === k ? 'bg-white/15 font-medium text-white' : 'text-white/70 hover:text-white') }, h(I, { n: i }), l))),
+          h('div', { className: 'border-t border-white/10 p-3' },
+            h('div', { className: 'mb-2 flex items-center gap-3 px-2 py-2' }, h('div', { className: 'grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/15 text-xs font-semibold' }, ini(me.name)), h('div', { className: 'min-w-0' }, h('p', { className: 'truncate text-sm font-medium' }, me.name), h('p', { className: 'truncate text-xs text-white/60' }, admin ? 'Professor' : 'Student'))),
+            h('button', { onClick: logout, className: 'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/70 transition hover:bg-white/10 hover:text-white' }, h(I, { n: 'out' }), 'Log out'))),
+        h('div', { className: 'flex min-w-0 flex-1 flex-col' },
+          h('header', { className: 'tbar z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-white/90 px-4 backdrop-blur md:px-8' },
+            h('div', { className: 'flex items-center gap-3' }, h('button', { onClick: () => setMenu(true), 'aria-label': 'Open menu', className: 'rounded-lg p-2 ring-1 ring-line md:hidden' }, h(I, { n: 'menu' })), h('span', { className: 'text-sm text-muted' }, 'Joineazy / ' + cur[1])),
+            h('span', { className: 'hidden text-sm text-muted sm:block' }, admin ? 'Computer Science Department' : 'Spring 2027 term')),
+          h('main', { className: 'mx-auto w-full max-w-6xl flex-1 p-4 md:p-8' }, page)),
+        h(Toast, { t: toast }));
+    }
+
+    class EB extends React.Component { constructor(p) { super(p); this.state = { err: false } } static getDerivedStateFromError() { return { err: true } } render() { return this.state.err ? h('div', { className: 'p-8 text-sm text-red-700' }, 'Something went wrong. Reload the page to continue.') : this.props.children } }
+    ReactDOM.createRoot(document.getElementById('root')).render(h(EB, null, h(App)));
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: joineazy-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: joineazy
+      POSTGRES_PASSWORD: joineazy_dev
+      POSTGRES_DB: joineazy
+    ports:
+      - "5432:5432"
+    volumes:
+      - joineazy_pgdata:/var/lib/postgresql/data
+      - ./backend/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U joineazy -d joineazy"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  joineazy_pgdata:
